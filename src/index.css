@@ -1,0 +1,35 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* RTL Support */
+[dir='rtl'] {
+  direction: rtl;
+  text-align: right;
+}
+
+[dir='ltr'] {
+  direction: ltr;
+  text-align: left;
+}
+
+/* RTL flex direction adjustments */
+[dir='rtl'] .flex-row {
+  flex-direction: row-reverse;
+}
+
+/* RTL spacing adjustments for specific cases */
+[dir='rtl'] .space-x-3 > * + * {
+  margin-left: 0;
+  margin-right: 0.75rem;
+}
+
+[dir='rtl'] .gap-2 {
+  gap: 0.5rem;
+}
+
+/* Ensure lists are properly aligned in RTL */
+[dir='rtl'] .list-inside {
+  padding-right: 1.5em;
+  padding-left: 0;
+}
