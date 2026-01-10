@@ -25,6 +25,11 @@ export const en = {
     blurNormalDesc: 'Casual clothing',
     blurImmodest: 'Blur immodest images',
     blurImmodestDesc: 'Revealing clothing',
+    genderSpecificTitle: 'Gender-Specific Options (for immodest images)',
+    blurImmodestWomen: 'Blur detected immodest women',
+    blurImmodestWomenDesc: 'Blur immodest images detected as women',
+    blurImmodestMen: 'Blur detected immodest men',
+    blurImmodestMenDesc: 'Blur immodest images detected as men',
   },
 
   // Advanced Settings Panel
@@ -69,8 +74,9 @@ export const en = {
     ],
     importantNotes: '⚠️ Important Notes:',
     notes: [
-      'Gender detection requires ML models (not included)',
-      'Current version uses skin tone detection only',
+      'Gender detection requires face-api.js library (see setup below)',
+      'Include face-api.js BEFORE the generated script: <script src="https://cdn.jsdelivr.net/npm/face-api.js@latest/dist/face-api.min.js"></script>',
+      'If face-api.js is not loaded, gender detection will be disabled and all immodest images matching settings will be blurred',
       'May have false positives (beaches, portraits, etc.)',
       'CORS restrictions may prevent scanning some images',
     ],

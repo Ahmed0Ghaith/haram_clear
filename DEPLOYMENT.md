@@ -99,3 +99,4 @@ For issues or questions, check:
 - GitHub Actions logs
 - Vite documentation: https://vitejs.dev/guide/static-deploy.html#github-pages
 - GitHub Pages documentation: https://docs.github.com/en/pages
+

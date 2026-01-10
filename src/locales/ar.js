@@ -25,6 +25,11 @@ export const ar = {
     blurNormalDesc: 'ملابس عادية',
     blurImmodest: 'تشويش الصور غير المحتشمة',
     blurImmodestDesc: 'ملابس كاشفة',
+    genderSpecificTitle: 'خيارات حسب الجنس (للصور غير المحتشمة)',
+    blurImmodestWomen: 'تشويش النساء غير المحتشمات المكتشفة',
+    blurImmodestWomenDesc: 'تشويش الصور غير المحتشمة المكتشفة كنساء',
+    blurImmodestMen: 'تشويش الرجال غير المحتشمين المكتشفة',
+    blurImmodestMenDesc: 'تشويش الصور غير المحتشمة المكتشفة كرجال',
   },
 
   // Advanced Settings Panel
@@ -69,8 +74,9 @@ export const ar = {
     ],
     importantNotes: '⚠️ ملاحظات مهمة:',
     notes: [
-      'اكتشاف الجنس يتطلب نماذج التعلم الآلي (غير مدمجة)',
-      'الإصدار الحالي يستخدم اكتشاف لون الجلد فقط',
+      'اكتشاف الجنس يتطلب مكتبة face-api.js (راجع الإعداد أدناه)',
+      'قم بتضمين face-api.js قبل السكربت المُنشأ: <script src="https://cdn.jsdelivr.net/npm/face-api.js@latest/dist/face-api.min.js"></script>',
+      'إذا لم يتم تحميل face-api.js، سيتم تعطيل اكتشاف الجنس وسيتم تشويش جميع الصور غير المحتشمة المطابقة للإعدادات',
       'قد تكون هناك نتائج إيجابية خاطئة (الشواطئ، الصور الشخصية، إلخ)',
       'قيود CORS قد تمنع مسح بعض الصور',
     ],

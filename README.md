@@ -111,27 +111,6 @@ This project is configured to automatically deploy to GitHub Pages using GitHub 
      https://<your-username>.github.io/haram_clear/
      ```
 
-### Manual Deployment
-
-If you prefer to deploy manually:
-
-1. Build the project:
-   ```bash
-   npm run build
-   ```
-
-2. Change the `base` in `vite.config.js` to match your repository name:
-   ```js
-   base: '/your-repo-name/'
-   ```
-
-3. Build again and push the `dist` folder to the `gh-pages` branch
-
-### Important Notes
-
-- Make sure the `base` path in `vite.config.js` matches your repository name
-- The workflow automatically runs on pushes to the `main` branch
-- You can also manually trigger it from the **Actions** tab
 
 ## Usage
 
@@ -167,13 +146,34 @@ This project follows clean code principles:
 - **Lucide React**: Icon library
 - **i18n**: Internationalization support (English/Arabic)
 
+## Gender Detection
+
+The script supports gender-specific blurring for immodest images. To enable gender detection:
+
+1. **Include face-api.js library** BEFORE your generated script:
+   ```html
+   <script src="https://cdn.jsdelivr.net/npm/face-api.js@latest/dist/face-api.min.js"></script>
+   ```
+
+2. **Models are loaded automatically** from CDN when gender detection is enabled in your configuration.
+
+3. **If face-api.js is not available**, the script will fall back to blurring all immodest images based on your gender-specific settings (when gender cannot be determined).
+
+### Alternative Options
+
+- **Cloud APIs**: You can modify the `detectGender()` function to use AWS Rekognition, Google Vision API, or Azure Computer Vision
+- **TensorFlow.js**: You can integrate custom TensorFlow.js models for gender detection
+- **Heuristic-based**: Currently defaults to null (unknown) when ML models are not available
+
 ## Notes
 
 ⚠️ **Important Limitations**:
-- Current version uses skin tone detection only
+- Gender detection requires face-api.js library (optional - see setup above)
+- Current version uses skin tone detection for modesty level analysis
 - May produce false positives (beaches, portraits, etc.)
 - CORS restrictions may prevent scanning some images
 - Image analysis is performed client-side and may vary based on image quality
+- Gender detection accuracy depends on face visibility and image quality
 
 ## License
 

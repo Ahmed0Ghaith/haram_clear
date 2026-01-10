@@ -5,6 +5,8 @@ export const DEFAULT_CONFIG = {
   blurModest: false,
   blurNormal: false,
   blurImmodest: true,
+  blurImmodestWomen: true,
+  blurImmodestMen: true,
   blurAmount: 25,
   minImageSize: 120,
   scanDelay: 100,

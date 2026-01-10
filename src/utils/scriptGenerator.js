@@ -17,14 +17,60 @@ export function generateScript(config) {
     blurNormal: ${config.blurNormal},
     blurImmodest: ${config.blurImmodest},
     
+    // Gender-specific blur options (for immodest images)
+    blurImmodestWomen: ${config.blurImmodestWomen},
+    blurImmodestMen: ${config.blurImmodestMen},
+    
     // Technical settings
     blurAmount: ${config.blurAmount},
     minImageSize: ${config.minImageSize},
     scanDelay: ${config.scanDelay},
+    
+    // Gender detection settings
+    useGenderDetection: ${config.blurImmodestWomen || config.blurImmodestMen ? 'true' : 'false'},
+    genderDetectionEnabled: ${config.blurImmodestWomen || config.blurImmodestMen ? 'true' : 'false'},
   };
   /* ========================================== */
 
   console.log("[Image Filter] Initializing...");
+
+  // Load face-api.js for gender detection (optional - only if gender-specific blur is enabled)
+  let faceApiLoaded = false;
+  let faceApiModelsLoaded = false;
+  
+  if (CONFIG.genderDetectionEnabled) {
+    // Check if face-api.js is already loaded
+    if (typeof faceapi !== 'undefined') {
+      faceApiLoaded = true;
+      console.log("[Image Filter] face-api.js detected, loading models...");
+      
+      // Load models from CDN (use jsdelivr for face-api.js)
+      try {
+        // Use the correct model path for face-api.js
+        const modelUrl = 'https://cdn.jsdelivr.net/npm/face-api.js@latest/weights/';
+        
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(modelUrl),
+          faceapi.nets.faceLandmark68Net.loadFromUri(modelUrl),
+          faceapi.nets.faceRecognitionNet.loadFromUri(modelUrl),
+          faceapi.nets.ageGenderNet.loadFromUri(modelUrl)
+        ]);
+        faceApiModelsLoaded = true;
+        console.log("[Image Filter] Gender detection models loaded successfully");
+      } catch (e) {
+        console.warn("[Image Filter] Failed to load gender detection models:", e);
+        console.warn("[Image Filter] Gender detection disabled - will blur all immodest images");
+        console.warn("[Image Filter] Note: Models are ~2-3MB and may take a few seconds to load");
+      }
+    } else {
+      console.warn("[Image Filter] face-api.js not found. To enable gender detection:");
+      console.warn("  1. Include face-api.js in your page BEFORE this script:");
+      console.warn("     <script src='https://cdn.jsdelivr.net/npm/face-api.js@latest/dist/face-api.min.js'></script>");
+      console.warn("  2. Models (~2-3MB) will be loaded automatically from CDN");
+      console.warn("  3. If face-api.js is not available, gender detection is disabled");
+      console.warn("[Image Filter] Continuing without gender detection - will blur based on settings");
+    }
+  }
 
   const style = document.createElement("style");
   style.innerHTML = \`
@@ -106,7 +152,58 @@ export function generateScript(config) {
     return 'very_immodest';
   }
 
-  function shouldBlur(analysis) {
+  /**
+   * Detects gender in an image using face-api.js (if available)
+   * Falls back to null (unknown) if face-api.js is not loaded
+   * @param {HTMLImageElement} img - Image element to analyze
+   * @returns {Promise<string|null>} 'female', 'male', or null if unknown/not detected
+   */
+  async function detectGender(img) {
+    // Only attempt detection if gender-specific blur is enabled and face-api is loaded
+    if (!CONFIG.useGenderDetection || !faceApiLoaded || !faceApiModelsLoaded) {
+      return null;
+    }
+
+    try {
+      // Detect faces and predict gender using face-api.js
+      // Using TinyFaceDetector for faster processing
+      const detections = await faceapi
+        .detectAllFaces(img, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
+        .withFaceLandmarks()
+        .withAgeAndGender();
+
+      if (!detections || detections.length === 0) {
+        return null; // No faces detected
+      }
+
+      // Get the largest face (most prominent person in the image)
+      const largestFace = detections.reduce((prev, current) => {
+        const prevBox = prev.detection ? prev.detection.box : prev.box;
+        const currentBox = current.detection ? current.detection.box : current.box;
+        const prevSize = prevBox.width * prevBox.height;
+        const currentSize = currentBox.width * currentBox.height;
+        return currentSize > prevSize ? current : prev;
+      });
+
+      // face-api.js returns gender as 'male' or 'female' with genderProbability
+      const gender = largestFace.gender;
+      const confidence = largestFace.genderProbability || 0;
+
+      // Only return gender if confidence is reasonable (threshold: 0.6 = 60%)
+      // This helps reduce false positives
+      if (confidence > 0.6 && (gender === 'male' || gender === 'female')) {
+        return gender.toLowerCase(); // 'male' or 'female'
+      }
+
+      return null; // Low confidence or invalid gender
+    } catch (e) {
+      // Silent fail - return null if detection fails (CORS, invalid image, etc.)
+      console.debug("[Image Filter] Gender detection failed for image:", e.message);
+      return null;
+    }
+  }
+
+  async function shouldBlur(analysis, img) {
     if (!analysis) return false;
     const modestyLevel = getModestyLevel(analysis);
     const hasPerson = analysis.skinRatio > 0.10;
@@ -116,7 +213,22 @@ export function generateScript(config) {
       case 'modest': return CONFIG.blurModest;
       case 'normal': return CONFIG.blurNormal;
       case 'immodest':
-      case 'very_immodest': return CONFIG.blurImmodest;
+      case 'very_immodest': 
+        // Check if immodest blurring is enabled
+        if (!CONFIG.blurImmodest) return false;
+        
+        // For immodest images, check gender-specific options
+        const gender = await detectGender(img);
+        
+        if (gender === 'female' || gender === 'woman') {
+          return CONFIG.blurImmodestWomen === true;
+        } else if (gender === 'male' || gender === 'man') {
+          return CONFIG.blurImmodestMen === true;
+        } else {
+          // If gender is unknown, blur if either option is enabled
+          // This ensures images are blurred when gender cannot be determined
+          return CONFIG.blurImmodestWomen === true || CONFIG.blurImmodestMen === true;
+        }
     }
     return false;
   }
@@ -134,7 +246,7 @@ export function generateScript(config) {
 
     try {
       const analysis = analyzeSkin(img);
-      if (shouldBlur(analysis)) {
+      if (await shouldBlur(analysis, img)) {
         const modestyLevel = getModestyLevel(analysis);
         const skinPercent = (analysis.skinRatio * 100).toFixed(1);
         img.classList.add("haram-blur");

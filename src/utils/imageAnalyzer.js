@@ -105,9 +105,10 @@ export function getModestyLevel(analysis, config) {
  * Determines if an image should be blurred based on analysis and configuration
  * @param {Object} analysis - Analysis result from analyzeSkin
  * @param {Object} config - Configuration object
+ * @param {string|null} detectedGender - Optional detected gender ('female', 'male', or null)
  * @returns {boolean} Whether the image should be blurred
  */
-export function shouldBlur(analysis, config) {
+export function shouldBlur(analysis, config, detectedGender = null) {
   if (!analysis) return false;
   const modestyLevel = getModestyLevel(analysis, config);
   const hasPerson = analysis.skinRatio > 0.1;
@@ -120,7 +121,20 @@ export function shouldBlur(analysis, config) {
       return config.blurNormal;
     case 'immodest':
     case 'very_immodest':
-      return config.blurImmodest;
+      // Check if immodest blurring is enabled
+      if (!config.blurImmodest) return false;
+      
+      // For immodest images, check gender-specific options if gender is detected
+      if (detectedGender === 'female' || detectedGender === 'woman') {
+        return config.blurImmodestWomen === true;
+      } else if (detectedGender === 'male' || detectedGender === 'man') {
+        return config.blurImmodestMen === true;
+      } else {
+        // If gender is unknown, blur if either option is enabled (default behavior)
+        const blurWomen = config.blurImmodestWomen === true;
+        const blurMen = config.blurImmodestMen === true;
+        return blurWomen || blurMen;
+      }
     default:
       return false;
   }
