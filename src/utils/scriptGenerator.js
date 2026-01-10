@@ -233,15 +233,76 @@ export function generateScript(config) {
     return false;
   }
 
+  // Wait for image to load if not already loaded
+  function waitForImageLoad(img) {
+    // Check if image uses lazy loading with data-src
+    const lazySrc = img.dataset.src || img.getAttribute('data-src');
+    if (lazySrc && (!img.src || img.src === window.location.href)) {
+      // Image hasn't loaded yet (still has placeholder or no src)
+      // Return without waiting - IntersectionObserver will handle it
+      return Promise.resolve();
+    }
+    
+    if (img.complete && img.naturalWidth > 0 && img.src) {
+      return Promise.resolve();
+    }
+    
+    // If image has no src or is placeholder, skip
+    if (!img.src || img.src === window.location.href || img.src === '') {
+      return Promise.resolve();
+    }
+    
+    return new Promise((resolve) => {
+      if (img.complete && img.naturalWidth > 0) {
+        resolve();
+        return;
+      }
+      
+      const timeout = setTimeout(() => {
+        img.removeEventListener('load', onLoad);
+        img.removeEventListener('error', onError);
+        resolve(); // Resolve anyway to continue
+      }, 3000); // 3 second timeout
+      
+      const onLoad = () => {
+        clearTimeout(timeout);
+        img.removeEventListener('load', onLoad);
+        img.removeEventListener('error', onError);
+        resolve();
+      };
+      
+      const onError = () => {
+        clearTimeout(timeout);
+        img.removeEventListener('load', onLoad);
+        img.removeEventListener('error', onError);
+        resolve(); // Resolve even on error to continue
+      };
+      
+      img.addEventListener('load', onLoad, { once: true });
+      img.addEventListener('error', onError, { once: true });
+    });
+  }
+
   async function scanImage(img) {
-    if (processedImages.has(img) || !img.complete || 
-        img.naturalWidth < CONFIG.minImageSize || 
-        img.naturalHeight < CONFIG.minImageSize ||
+    // Skip if already processed or in iframe
+    if (processedImages.has(img) || 
         img.classList.contains("haram-blur") ||
         img.closest("iframe")) {
       return;
     }
 
+    // Wait for image to load (for lazy-loaded images)
+    await waitForImageLoad(img);
+
+    // Check dimensions after loading
+    if (img.naturalWidth < CONFIG.minImageSize || 
+        img.naturalHeight < CONFIG.minImageSize ||
+        !img.src || 
+        img.src === window.location.href) {
+      return; // Skip placeholder or invalid images
+    }
+
+    // Mark as processed to avoid duplicate scans
     processedImages.add(img);
 
     try {
@@ -253,7 +314,9 @@ export function generateScript(config) {
         img.title = \`Blurred: \${modestyLevel} (\${skinPercent}% skin)\`;
         console.log(\`[Image Filter] Blurred - \${modestyLevel}, \${skinPercent}%\`, img.src.substring(0, 60));
       }
-    } catch (e) {}
+    } catch (e) {
+      console.debug("[Image Filter] Error scanning image:", e);
+    }
   }
 
   async function scanBatch(images) {
@@ -265,27 +328,130 @@ export function generateScript(config) {
     }
   }
 
+  // Scan existing images
   const existingImages = Array.from(document.querySelectorAll("img"));
   await scanBatch(existingImages);
-  console.log(\`[Image Filter] Scanned \${existingImages.length} images\`);
+  console.log(\`[Image Filter] Scanned \${existingImages.length} initial images\`);
 
-  const observer = new MutationObserver(mutations => {
+  // Use IntersectionObserver to detect images entering viewport (lazy loading)
+  const intersectionObserver = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting && entry.target.tagName === 'IMG') {
+        const img = entry.target;
+        
+        // Check if this is a lazy-loaded image that needs src update
+        const lazySrc = img.dataset.src || img.getAttribute('data-src');
+        if (lazySrc && (!img.src || img.src === window.location.href || img.src === '')) {
+          // Wait a bit for lazy loading library to set the src
+          setTimeout(() => {
+            scanImage(img);
+          }, 100);
+        } else {
+          scanImage(img);
+        }
+        
+        // Keep observing in case src changes later
+        // Only unobserve if image is fully processed and blurred
+        if (img.classList.contains('haram-blur')) {
+          intersectionObserver.unobserve(img);
+        }
+      }
+    });
+  }, {
+    rootMargin: '100px', // Start checking 100px before image enters viewport
+    threshold: 0.01
+  });
+
+  // Observe all existing images for lazy loading
+  document.querySelectorAll('img').forEach(img => {
+    if (!processedImages.has(img)) {
+      intersectionObserver.observe(img);
+    }
+  });
+
+  // MutationObserver for newly added images to DOM
+  const mutationObserver = new MutationObserver(mutations => {
     const newImages = [];
     mutations.forEach(m => {
       m.addedNodes.forEach(n => {
-        if (n.tagName === "IMG") newImages.push(n);
-        else if (n.querySelectorAll) newImages.push(...n.querySelectorAll("img"));
+        if (n.tagName === "IMG") {
+          newImages.push(n);
+          // Also observe for lazy loading
+          if (!processedImages.has(n)) {
+            intersectionObserver.observe(n);
+          }
+        } else if (n.querySelectorAll) {
+          const imgs = n.querySelectorAll("img");
+          imgs.forEach(img => {
+            newImages.push(img);
+            if (!processedImages.has(img)) {
+              intersectionObserver.observe(img);
+            }
+          });
+        }
       });
+      
+      // Handle src/data-src changes (for lazy loading libraries)
+      if (m.type === 'attributes' && m.attributeName === 'src' && m.target.tagName === 'IMG') {
+        if (!processedImages.has(m.target)) {
+          scanImage(m.target);
+        }
+      }
     });
-    if (newImages.length > 0) scanBatch(newImages);
+    
+    if (newImages.length > 0) {
+      scanBatch(newImages);
+    }
   });
 
-  observer.observe(document.body, { childList: true, subtree: true });
+  mutationObserver.observe(document.body, { 
+    childList: true, 
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['src', 'data-src'] // Watch for src changes (lazy loading)
+  });
+
+  // Listen for load events on images (catch images that load after being added)
   document.addEventListener("load", (e) => {
-    if (e.target.tagName === "IMG") scanImage(e.target);
+    if (e.target.tagName === "IMG" && !processedImages.has(e.target)) {
+      scanImage(e.target);
+    }
   }, true);
 
-  console.log("[Image Filter] Active and monitoring");
+  // Periodic scan for any missed images that loaded asynchronously
+  let scanCount = 0;
+  const periodicScan = setInterval(() => {
+    const allImages = Array.from(document.querySelectorAll("img"));
+    const unprocessed = allImages.filter(img => 
+      !processedImages.has(img) && 
+      img.src && 
+      img.src !== window.location.href &&
+      img.src !== '' &&
+      !img.closest("iframe") &&
+      !img.classList.contains("haram-blur")
+    );
+    
+    if (unprocessed.length > 0) {
+      console.log(\`[Image Filter] Found \${unprocessed.length} unprocessed images, scanning...\`);
+      // Re-observe any new images that weren't being watched
+      unprocessed.forEach(img => {
+        if (!intersectionObserver.takeRecords().some(entry => entry.target === img)) {
+          intersectionObserver.observe(img);
+        }
+      });
+      scanBatch(unprocessed);
+    }
+    
+    scanCount++;
+    // Stop periodic scanning after 30 seconds to reduce overhead
+    // Images should be caught by IntersectionObserver or MutationObserver by then
+    if (scanCount > 3) {
+      clearInterval(periodicScan);
+      console.log("[Image Filter] Periodic scan stopped, relying on observers");
+    }
+  }, 10000); // Every 10 seconds
+
+  console.log("[Image Filter] Active and monitoring (with lazy-load support)");
   window.imageFilterConfig = CONFIG;
 })();`;
 }
